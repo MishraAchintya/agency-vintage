@@ -26,6 +26,7 @@ const state = {
   groups: GROUPS.map((group) => group.id),
   focus: null,
   hover: null,
+  bar: null,
   filterOpen: false,
 };
 
@@ -410,7 +411,7 @@ function vintageSvg(name) {
       if (!value || !total) return;
       const h = (value / yMax) * plotH;
       top -= h;
-      body += `<rect x="${cx - barW / 2}" y="${top}" width="${barW}" height="${h}" fill="${STACK[part]}"><title>${STACK_NAMES[part]}: ${value}</title></rect>`;
+      body += `<rect x="${cx - barW / 2}" y="${top}" width="${barW}" height="${h}" fill="${STACK[part]}"></rect>`;
     });
     const year = row[0].split(" ")[2];
     const prevYear = index > 0 ? rows[index - 1][0].split(" ")[2] : "";
@@ -441,7 +442,32 @@ function vintageSvg(name) {
     const x = pad.l + slot * (run.from + run.to + 1) / 2;
     body += `<text x="${x}" y="16" text-anchor="middle" fill="#1c1c1c" font-size="11">Plan ${run.plan}</text>`;
   });
-  return `<div class="card" style="border-radius:12px"><h2 style="text-align:center;font-size:13px">${esc(name)}</h2><p class="quiet" style="text-align:center">Month-end headcount. The line is planned seats.</p><div class="scroll"><svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" style="margin:0 auto">${body}</svg></div></div>`;
+  rows.forEach((row, index) => {
+    body += `<rect data-bar="${esc(name)}|${index}" x="${pad.l + slot * index}" y="${pad.t}" width="${slot}" height="${plotH}" fill="transparent"></rect>`;
+  });
+  let tip = "";
+  if (state.bar && state.bar.startsWith(`${name}|`)) {
+    const index = Number(state.bar.split("|")[1]);
+    const row = rows[index];
+    if (row) {
+      const total = row[1] + row[2] + row[3];
+      const plan = plans[index];
+      const parts = [
+        [STACK_NAMES[2], STACK[2], row[3]],
+        [STACK_NAMES[1], STACK[1], row[2]],
+        [STACK_NAMES[0], STACK[0], row[1]],
+      ];
+      const gap = plan == null ? null : total - plan;
+      const planText = plan == null ? "" : gap === 0 ? `${plan} · on plan` : gap > 0 ? `${plan} · ${gap} above` : `${plan} · ${Math.abs(gap)} below`;
+      const cx = pad.l + slot * index + slot / 2;
+      const shift = index > count / 2 ? "transform:translateX(calc(-100% - 10px))" : "transform:translateX(10px)";
+      tip = `<div class="tip" style="left:${cx}px;top:36px;${shift};min-width:196px"><b>${esc(name)} · ${esc(shortAt(row[0], true))}</b>${parts.map(([label, color, value]) => {
+        const share = total ? Math.round((value / total) * 100) : 0;
+        return `<div style="display:flex;justify-content:space-between;gap:16px;margin-top:4px"><span><i class="dot" style="background:${color};border-radius:0"></i> ${label}</span><span>${value} (${share}%)</span></div>`;
+      }).join("")}<div style="display:flex;justify-content:space-between;gap:16px;margin-top:6px;padding-top:6px;border-top:1px solid #e4e4e4;font-weight:600"><span>Headcount</span><span>${total}</span></div>${plan == null ? "" : `<div style="display:flex;justify-content:space-between;gap:16px;margin-top:4px;color:#8a8a8a"><span>Planned</span><span>${planText}</span></div>`}</div>`;
+    }
+  }
+  return `<div class="card" style="border-radius:12px"><h2 style="text-align:center;font-size:13px">${esc(name)}</h2><p class="quiet" style="text-align:center">Month-end headcount. The line is planned seats. Hover a month for the full mix.</p><div class="scroll"><div style="position:relative;width:${width}px;margin:0 auto"><svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${body}</svg>${tip}</div></div></div>`;
 }
 
 function monthHtml() {
@@ -534,6 +560,19 @@ document.getElementById("app").addEventListener("click", (event) => {
   render();
 });
 document.getElementById("app").addEventListener("mouseover", (event) => {
+  const bar = event.target.closest("[data-bar]");
+  if (bar) {
+    if (state.bar !== bar.dataset.bar) {
+      state.bar = bar.dataset.bar;
+      render();
+    }
+    return;
+  }
+  if (state.bar) {
+    state.bar = null;
+    render();
+    return;
+  }
   const hit = event.target.closest("[data-hover]");
   if (!hit) return;
   const index = Number(hit.dataset.hover);
