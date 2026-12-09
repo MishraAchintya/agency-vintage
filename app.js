@@ -460,8 +460,7 @@ function monthHtml() {
   const summary = picked.length === GROUPS.length ? "All agencies" : selection.map((group) => group.label).join(", ");
   const menu = GROUPS.map((group) => {
     const on = picked.includes(group.id);
-    const locked = on && picked.length === 1;
-    return `<label><input type="checkbox" data-act="group" data-id="${group.id}" ${on ? "checked" : ""} ${locked ? "disabled" : ""} /> ${esc(group.label)}${group.hint ? ` <small class="quiet">${esc(group.hint)}</small>` : ""}</label>`;
+    return `<button type="button" class="opt" data-act="group" data-id="${group.id}"><span class="box${on ? " on" : ""}">${on ? "✓" : ""}</span><span>${esc(group.label)}</span>${group.hint ? `<small class="quiet">${esc(group.hint)}</small>` : ""}</button>`;
   }).join("");
   let body = "";
   if (state.panel === "trend") {
@@ -526,13 +525,12 @@ document.getElementById("app").addEventListener("click", (event) => {
   else if (act === "focus") state.focus = state.focus === id ? null : id;
   else if (act === "filter") { state.filterOpen = !state.filterOpen; render(); return; }
   else if (act === "group") {
-    event.preventDefault();
     const has = state.groups.includes(id);
-    if (has && state.groups.length === 1) return;
-    state.groups = has ? state.groups.filter((item) => item !== id) : state.groups.concat(id);
+    if (!(has && state.groups.length === 1)) {
+      state.groups = has ? state.groups.filter((item) => item !== id) : state.groups.concat(id);
+    }
     state.filterOpen = true;
-  }
-  if (act !== "filter") state.filterOpen = act === "group" ? true : state.filterOpen && act === "group";
+  } else state.filterOpen = false;
   render();
 });
 document.getElementById("app").addEventListener("mouseover", (event) => {
