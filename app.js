@@ -388,10 +388,7 @@ function vintageSvg(name) {
   const slot = (width - pad.l - pad.r) / count;
   const barW = Math.max(14, Math.min(36, slot * 0.42));
   const plans = rows.map((row) => planFor(name, row[0]));
-  const peak = Math.max(1, ...rows.map((row) => row[1] + row[2] + row[3]), ...plans.map((value) => value || 0));
-  const step = peak <= 40 ? 10 : peak <= 100 ? 20 : 25;
-  const yMax = Math.max(step, Math.ceil((peak * 1.22) / step) * step);
-  const yAt = (value) => pad.t + (1 - value / yMax) * plotH;
+  const yAt = (share) => pad.t + (1 - share / 100) * plotH;
   const runs = [];
   plans.forEach((plan, index) => {
     if (plan == null) return;
@@ -400,26 +397,22 @@ function vintageSvg(name) {
     else runs.push({ plan, from: index, to: index });
   });
   let body = "";
-  for (let tick = 0; tick <= yMax; tick += step) {
-    body += `<line x1="${pad.l}" x2="${width - pad.r}" y1="${yAt(tick)}" y2="${yAt(tick)}" stroke="#ececec"></line><text x="${pad.l - 4}" y="${yAt(tick) + 3}" text-anchor="end" fill="#8a8a8a" font-size="8">${tick}</text>`;
-  }
+  [0, 50, 100].forEach((tick) => {
+    body += `<line x1="${pad.l}" x2="${width - pad.r}" y1="${yAt(tick)}" y2="${yAt(tick)}" stroke="#ececec"></line><text x="${pad.l - 4}" y="${yAt(tick) + 3}" text-anchor="end" fill="#8a8a8a" font-size="8">${tick}%</text>`;
+  });
   rows.forEach((row, index) => {
     const total = row[1] + row[2] + row[3];
     const cx = pad.l + slot * index + slot / 2;
     let top = yAt(0);
     [row[1], row[2], row[3]].forEach((value, part) => {
       if (!value || !total) return;
-      const h = (value / yMax) * plotH;
+      const h = (value / total) * plotH;
       top -= h;
       body += `<rect x="${cx - barW / 2}" y="${top}" width="${barW}" height="${h}" fill="${STACK[part]}"></rect>`;
     });
     const year = row[0].split(" ")[2];
     const prevYear = index > 0 ? rows[index - 1][0].split(" ")[2] : "";
     body += `<text x="${cx}" y="${height - 8}" text-anchor="middle" fill="#8a8a8a" font-size="10">${esc(shortAt(row[0], index === 0 || year !== prevYear))}</text>`;
-  });
-  runs.forEach((run) => {
-    const y = yAt(run.plan);
-    body += `<line x1="${pad.l + slot * run.from}" x2="${pad.l + slot * (run.to + 1)}" y1="${y}" y2="${y}" stroke="#1c1c1c" stroke-width="1.25" stroke-dasharray="4 3"></line>`;
   });
   rows.forEach((row, index) => {
     const counts = [row[1], row[2], row[3]];
@@ -428,14 +421,14 @@ function vintageSvg(name) {
     let top = yAt(0);
     counts.forEach((value, part) => {
       if (!value || !total) return;
-      const h = (value / yMax) * plotH;
+      const h = (value / total) * plotH;
       const y = top - h;
       top = y;
       if (h < 16) return;
       const share = Math.round((value / total) * 100);
       const fill = part === 0 ? "#fff" : "#1c1c1c";
       const stroke = part === 0 ? STACK[0] : "#fff";
-      body += `<text x="${cx}" y="${y + h / 2}" text-anchor="middle" dominant-baseline="middle" fill="${fill}" font-size="9" stroke="${stroke}" stroke-width="2" paint-order="stroke">${value}<tspan font-size="8"> (${share}%)</tspan></text>`;
+      body += `<text x="${cx}" y="${y + h / 2}" text-anchor="middle" dominant-baseline="middle" fill="${fill}" font-size="9" stroke="${stroke}" stroke-width="2" paint-order="stroke">${share}%<tspan font-size="7"> (${value})</tspan></text>`;
     });
   });
   runs.forEach((run) => {
@@ -463,11 +456,11 @@ function vintageSvg(name) {
       const shift = index > count / 2 ? "transform:translateX(calc(-100% - 10px))" : "transform:translateX(10px)";
       tip = `<div class="tip" style="left:${cx}px;top:36px;${shift};min-width:196px"><b>${esc(name)} · ${esc(shortAt(row[0], true))}</b>${parts.map(([label, color, value]) => {
         const share = total ? Math.round((value / total) * 100) : 0;
-        return `<div style="display:flex;justify-content:space-between;gap:16px;margin-top:4px"><span><i class="dot" style="background:${color};border-radius:0"></i> ${label}</span><span>${value} (${share}%)</span></div>`;
+        return `<div style="display:flex;justify-content:space-between;gap:16px;margin-top:4px"><span><i class="dot" style="background:${color};border-radius:0"></i> ${label}</span><span>${share}% (${value})</span></div>`;
       }).join("")}<div style="display:flex;justify-content:space-between;gap:16px;margin-top:6px;padding-top:6px;border-top:1px solid #e4e4e4;font-weight:600"><span>Headcount</span><span>${total}</span></div>${plan == null ? "" : `<div style="display:flex;justify-content:space-between;gap:16px;margin-top:4px;color:#8a8a8a"><span>Planned</span><span>${planText}</span></div>`}</div>`;
     }
   }
-  return `<div class="card" style="border-radius:12px"><h2 style="text-align:center;font-size:13px">${esc(name)}</h2><p class="quiet" style="text-align:center">Month-end headcount. The line is planned seats. Hover a month for the full mix.</p><div class="scroll"><div style="position:relative;width:${width}px;margin:0 auto"><svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${body}</svg>${tip}</div></div></div>`;
+  return `<div class="card" style="border-radius:12px"><h2 style="text-align:center;font-size:13px">${esc(name)}</h2><p class="quiet" style="text-align:center">Share of that month’s headcount. The number in brackets is the people. Hover a month for the full mix.</p><div class="scroll"><div style="position:relative;width:${width}px;margin:0 auto"><svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${body}</svg>${tip}</div></div></div>`;
 }
 
 function monthHtml() {
@@ -508,11 +501,11 @@ function monthHtml() {
     body = `${trendSvg(dates, series)}<div class="same">Same rates</div><div class="hint">Agencies down the side, months across. 8 Dec includes the headcount cut.</div><div class="scroll"><table><thead><tr><th style="text-align:left">Agency</th>${heads}</tr></thead><tbody>${table}</tbody></table></div>`;
   } else {
     const names = selection.flatMap((group) => group.agencies);
-    body = `<div class="legend"><span><i class="dot" style="background:#e8a0c4;border-radius:0"></i> Under 30</span><span><i class="dot" style="background:#e8c030;border-radius:0"></i> 30 to 90</span><span><i class="dot" style="background:#c04848;border-radius:0"></i> More than 90</span><span>Planned</span></div>${names.map((name) => vintageSvg(name)).join("")}`;
+    body = `<div class="legend"><span><i class="dot" style="background:#e8a0c4;border-radius:0"></i> Under 30</span><span><i class="dot" style="background:#e8c030;border-radius:0"></i> 30 to 90</span><span><i class="dot" style="background:#c04848;border-radius:0"></i> More than 90</span></div>${names.map((name) => vintageSvg(name)).join("")}`;
   }
   const caption = state.panel === "trend"
     ? "From April 2026. Selected agencies on one chart. Percent who left that month. A gap means that agency had not started yet."
-    : `${selection.map((group) => group.label).join(", ")}. From April 2026. Column height is that month’s headcount. The line is planned seats. 8 Dec is the December headcount.`;
+    : `${selection.map((group) => group.label).join(", ")}. From April 2026. Each column is 100% of that month’s headcount, and the number in brackets is the people. 8 Dec is the December headcount.`;
   return `<div class="subtabs">${[["trend", "Trend"], ["vintage", "Vintage"]].map(([id, label]) => `<button class="tab sub ${state.panel === id ? "on" : ""}" data-act="panel" data-id="${id}">${label}</button>`).join("")}</div>
     <div class="filter ${state.filterOpen ? "open" : ""}"><button class="control" data-act="filter"><strong>Agencies</strong><span class="quiet">${esc(summary)}</span></button><div class="menu">${menu}</div></div>
     <p class="hint">${esc(caption)}</p>${body}`;
@@ -525,7 +518,7 @@ function render() {
     ? "Each row is one hiring month. The numbers are where that class stands today."
     : state.view === "calendar"
       ? "Each row is one month only. Attrition is who left that month, divided by who started the month plus who joined. On 8 Dec, the headcount cut is included, newest people first."
-      : "The chart, then the same rates in the table under it. Vintage is who was still there at month end, by days since they joined, with that month’s planned seats as a line.";
+      : "The chart, then the same rates in the table under it. Vintage is a 100% stack of who was still there at month end, by days since they joined. The number in brackets is the people.";
   const tabs = [["acquisition", "Acquisition"], ["calendar", "Calendar"], ["mom", "Month end"]].map(([id, label]) => `<button class="tab ${state.view === id ? "on" : ""}" data-act="view" data-id="${id}">${label}</button>`).join("");
   const chips = state.view === "mom" ? "" : `<div class="chips">${DATA.map((item) => `<button class="chip ${item.name === agency.name ? "on" : ""}" data-act="agency" data-id="${esc(item.name)}">${esc(item.name)}</button>`).join("")}</div>`;
   const headline = state.view === "mom" ? "" : `<div class="headline">${esc(agency.name)} — ${agency.still} stayed of ${agency.hired} hired</div>`;
